@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "dma.h"
 #include "memorymap.h"
 #include "spi.h"
 #include "gpio.h"
@@ -92,13 +93,14 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_SPI5_Init();
   /* USER CODE BEGIN 2 */
 	ST7789_Init(0xf0f0,2);
 	ST7789_Clear(0xf0ff);
 	
 	ST7789_DisplayTestSequence();
-	
+	ST7789_Clear(RGB565(255,0,0));
 	
 	
   /* USER CODE END 2 */

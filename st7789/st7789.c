@@ -1,162 +1,218 @@
 #include "st7789.h"
+#include "main.h"
 
-static uint16_t st7789_width,st7789_height;
+static uint16_t st7789_width, st7789_height;
+volatile uint8_t st7789_dma_busy = 0; // DMA状态标志
+
 #define ABS(x) ((x) > 0 ? (x) : -(x))
-#define RGB565(r,g,b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | (((b) & 0xF8) >> 3))
 
 
+// DMA完成回调
+void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi)
+{
+    if (hspi == &ST7789_SPI_PORT)
+        st7789_dma_busy = 0;
+}
+
+static inline void ST7789_Wait_DMA(void)
+{
+    while (st7789_dma_busy);
+}
+
+/*------------------------------------
+   SPI 写命令（阻塞方式）
+------------------------------------*/
 static void ST7789_Write_Cmd(uint8_t cmd)
 {
+    ST7789_Wait_DMA();
     ST7789_Select();
     ST7789_DC_Clr();
-    HAL_SPI_Transmit(&ST7789_SPI_PORT, &cmd, sizeof(cmd), HAL_MAX_DELAY);
+    HAL_SPI_Transmit(&ST7789_SPI_PORT, &cmd, 1, HAL_MAX_DELAY);
 }
+
+/*------------------------------------
+   SPI 写数据（阻塞方式）
+------------------------------------*/
 static void ST7789_Write_Data(uint8_t data)
 {
-	ST7789_Select();
+    ST7789_Wait_DMA();
+    ST7789_Select();
     ST7789_DC_Set();
-    HAL_SPI_Transmit(&ST7789_SPI_PORT, &data, sizeof(data), HAL_MAX_DELAY);
+    HAL_SPI_Transmit(&ST7789_SPI_PORT, &data, 1, HAL_MAX_DELAY);
 }
-static void ST7789_Write_Datas(uint8_t *buff, size_t buff_size)
+
+/*------------------------------------
+   SPI 写多字节数据（阻塞）
+------------------------------------*/
+static void ST7789_Write_Datas(uint8_t *buff, uint32_t size)
 {
-	ST7789_Select();
+    ST7789_Wait_DMA();
+    ST7789_Select();
     ST7789_DC_Set();
-    while (buff_size > 0) {
-        uint16_t chunk_size = buff_size > 65535 ? 65535 : buff_size;
-        HAL_SPI_Transmit(&ST7789_SPI_PORT, buff, chunk_size, HAL_MAX_DELAY);
-        buff += chunk_size; 
-        buff_size -= chunk_size;
-    }
+    HAL_SPI_Transmit(&ST7789_SPI_PORT, buff, size, HAL_MAX_DELAY);
 }
-inline void ST7789_Init(uint16_t color,uint8_t Rotation)
+
+/*------------------------------------
+   SPI 发送大块数据（DMA方式）
+------------------------------------*/
+static void ST7789_Write_Datas_DMA(uint16_t *buff, uint32_t size)
+{
+    ST7789_Wait_DMA();
+    ST7789_Select();
+    ST7789_DC_Set();
+    st7789_dma_busy = 1;
+    HAL_SPI_Transmit_DMA(&ST7789_SPI_PORT, (uint8_t *)buff, size * 2);
+}
+
+/*------------------------------------
+   初始化
+------------------------------------*/
+inline void ST7789_Init(uint16_t color, uint8_t Rotation)
 {
     uint8_t R;
     HAL_Delay(10);
 
     ST7789_Write_Cmd(0x36);
-
+	
     if (Rotation == 0) {R=0x00;st7789_width=ST7789_HEIGHT;st7789_height=ST7789_WIDTH;}
     else if (Rotation == 1) {R=0x60;st7789_width=ST7789_WIDTH;st7789_height=ST7789_HEIGHT;}
     else if (Rotation == 2) {R=0xA0;st7789_width=ST7789_WIDTH;st7789_height=ST7789_HEIGHT;}
     else if (Rotation == 3) {R=0xC0;st7789_width=ST7789_HEIGHT;st7789_height=ST7789_WIDTH;}
+	R |= 0x08;  // 设置为BGR
     ST7789_Write_Data(R);
 
     ST7789_Write_Cmd(0x3A);
     ST7789_Write_Data(0x05);
-    ST7789_Write_Cmd(0xB2);		
-    ST7789_Write_Data(0x0C);
-    ST7789_Write_Data(0x0C);
-    ST7789_Write_Data(0x00);
-    ST7789_Write_Data(0x33);
-    ST7789_Write_Data(0x33);
 
+    ST7789_Write_Cmd(0xB2);
+    uint8_t seq1[] = {0x0C,0x0C,0x00,0x33,0x33};
+    ST7789_Write_Datas(seq1, sizeof(seq1));
 
-
-    ST7789_Write_Cmd(0XB7);		
-    ST7789_Write_Data(0x35);	
-    ST7789_Write_Cmd(0xBB);		
-    ST7789_Write_Data(0x19);	
-    ST7789_Write_Cmd(0xC0);		
-    ST7789_Write_Data (0x2C);	
-    ST7789_Write_Cmd (0xC2);	
-    ST7789_Write_Data (0x01);	
-    ST7789_Write_Cmd (0xC3);	
-    ST7789_Write_Data (0x12);	
-    ST7789_Write_Cmd (0xC4);	
-    ST7789_Write_Data (0x20);	
-    ST7789_Write_Cmd (0xC6);	
-    ST7789_Write_Data (0x0F);	
-    ST7789_Write_Cmd (0xD0);	
-    ST7789_Write_Data (0xA4);	
-    ST7789_Write_Data (0xA1);
+    ST7789_Write_Cmd(0xB7); ST7789_Write_Data(0x35);
+    ST7789_Write_Cmd(0xBB); ST7789_Write_Data(0x19);
+    ST7789_Write_Cmd(0xC0); ST7789_Write_Data(0x2C);
+    ST7789_Write_Cmd(0xC2); ST7789_Write_Data(0x01);
+    ST7789_Write_Cmd(0xC3); ST7789_Write_Data(0x12);
+    ST7789_Write_Cmd(0xC4); ST7789_Write_Data(0x20);
+    ST7789_Write_Cmd(0xC6); ST7789_Write_Data(0x0F);
+    ST7789_Write_Cmd(0xD0); ST7789_Write_Data(0xA4); ST7789_Write_Data(0xA1);
 
     ST7789_Write_Cmd(0xE0);
-    {
-        uint8_t data[] = {0xD0, 0x04, 0x0D, 0x11, 0x13, 0x2B, 0x3F, 0x54, 0x4C, 0x18, 0x0D, 0x0B, 0x1F, 0x23};
-        ST7789_Write_Datas(data, sizeof(data));
-    }
+    uint8_t data1[] = {0xD0,0x04,0x0D,0x11,0x13,0x2B,0x3F,0x54,0x4C,0x18,0x0D,0x0B,0x1F,0x23};
+    ST7789_Write_Datas(data1, sizeof(data1));
 
     ST7789_Write_Cmd(0xE1);
-    {
-        uint8_t data[] = {0xD0, 0x04, 0x0C, 0x11, 0x13, 0x2C, 0x3F, 0x44, 0x51, 0x2F, 0x1F, 0x1F, 0x20, 0x23};
-        ST7789_Write_Datas(data, sizeof(data));
-    }
-    ST7789_Write_Cmd (0x21);
-    ST7789_Write_Cmd (0x11);
-    ST7789_Write_Cmd (0x29);
+    uint8_t data2[] = {0xD0,0x04,0x0C,0x11,0x13,0x2C,0x3F,0x44,0x51,0x2F,0x1F,0x1F,0x20,0x23};
+    ST7789_Write_Datas(data2, sizeof(data2));
 
-    HAL_Delay(50);
-    HAL_GPIO_WritePin(GPIOH, GPIO_PIN_6, GPIO_PIN_SET);
+    ST7789_Write_Cmd(0x21);
+    ST7789_Write_Cmd(0x11);
+    HAL_Delay(120);
+    ST7789_Write_Cmd(0x29);
+
     ST7789_Clear(color);
 }
+
+/*------------------------------------
+   设置显示区域
+------------------------------------*/
 void ST7789_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 {
-    uint16_t x_start = x0, x_end = x1;
-    uint16_t y_start = y0, y_end = y1;
-    /* Column Address set */
     ST7789_Write_Cmd(0x2A);
-    {
-        uint8_t data[] = {x_start >> 8, x_start & 0xFF, x_end >> 8, x_end & 0xFF};
-        ST7789_Write_Datas(data, sizeof(data));
-    }
+    uint8_t data1[] = {x0>>8, x0&0xFF, x1>>8, x1&0xFF};
+    ST7789_Write_Datas(data1, sizeof(data1));
 
-    /* Row Address set */
     ST7789_Write_Cmd(0x2B);
-    {
-        uint8_t data[] = {y_start >> 8, y_start & 0xFF, y_end >> 8, y_end & 0xFF};
-        ST7789_Write_Datas(data, sizeof(data));
-    }
-    /* Write to RAM */
+    uint8_t data2[] = {y0>>8, y0&0xFF, y1>>8, y1&0xFF};
+    ST7789_Write_Datas(data2, sizeof(data2));
+
     ST7789_Write_Cmd(0x2C);
 }
 
-
+/*------------------------------------
+   清屏（DMA）
+------------------------------------*/
 void ST7789_Clear(uint16_t color)
 {
-    uint16_t i;
     ST7789_SetAddressWindow(0, 0, st7789_width - 1, st7789_height - 1);
+    static uint16_t line_buf[240];
+    for (uint16_t i = 0; i < st7789_width; i++)
+        line_buf[i] = color;
 
-    uint16_t j;
-    for (i = 0; i < st7789_width; i++)
-        for (j = 0; j < st7789_height; j++) {
-            uint8_t data[] = {color >> 8, color & 0xFF};
-            ST7789_Write_Datas(data, sizeof(data));
-        }
+    for (uint16_t j = 0; j < st7789_height; j++) {
+        ST7789_Write_Datas_DMA(line_buf, st7789_width);
+        ST7789_Wait_DMA();
+    }
 }
 
+/*------------------------------------
+   画点
+------------------------------------*/
 void ST7789_DrawPoint(uint16_t x, uint16_t y, uint16_t color)
 {
-    if ((x < 0) || (x >= st7789_width) ||(y < 0) || (y >= st7789_height))	return;
+    if (x >= st7789_width || y >= st7789_height) return;
 
     ST7789_SetAddressWindow(x, y, x, y);
-    uint8_t data[] = {color >> 8, color & 0xFF};
-    ST7789_Write_Datas(data, sizeof(data));
+    uint16_t data = color;
+    ST7789_Write_Datas((uint8_t *)&data, 2);
 }
 
-
+/*------------------------------------
+   绘制矩形
+------------------------------------*/
 void ST7789_DrawRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color)
 {
-	uint16_t i, j;
-	ST7789_SetAddressWindow(x, y, x + w - 1, y + h - 1);
-	for (i = y; i <= y + h - 1; i++)
-		for (j = x; j <= x + w - 1; j++) {
-			uint8_t data[] = {color >> 8, color & 0xFF};
-			ST7789_Write_Datas(data, sizeof(data));
-		}
-    
+    ST7789_SetAddressWindow(x, y, x + w - 1, y + h - 1);
+    static uint16_t buf[240];
+    if (w > 240) w = 240;
+
+    for (uint16_t i = 0; i < w; i++)
+        buf[i] = color;
+
+    for (uint16_t j = 0; j < h; j++) {
+        ST7789_Write_Datas_DMA(buf, w);
+        ST7789_Wait_DMA();
+    }
 }
 
-void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data)
+/*------------------------------------
+   绘制图像
+------------------------------------*/
+void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *data)
 {
-    if ((x >= st7789_width) || (y >= st7789_height))
-        return;
-    if ((x + w - 1) >= st7789_width)
-        return;
-    if ((y + h - 1) >= st7789_height)
-        return;
+    if ((x >= st7789_width) || (y >= st7789_height)) return;
+    if ((x + w - 1) >= st7789_width) return;
+    if ((y + h - 1) >= st7789_height) return;
+
     ST7789_SetAddressWindow(x, y, x + w - 1, y + h - 1);
-    ST7789_Write_Datas((uint8_t *)data, sizeof(uint16_t) * w * h);
+
+    uint32_t total = w * h;
+    const uint16_t *ptr = data;
+
+    while (total > 0) {
+        uint32_t chunk = (total > 240) ? 240 : total;
+        ST7789_Write_Datas_DMA((uint16_t *)ptr, chunk);
+        ST7789_Wait_DMA();
+        ptr += chunk;
+        total -= chunk;
+    }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 #ifdef ST7789_TEST
@@ -181,7 +237,6 @@ void ST7789_FillScreenTest(void)
     /* Cycle through each color with 300ms delay for visual observation */
     for (uint8_t i=0; i<n; i++) {
         ST7789_Clear(colors[i]);
-        HAL_Delay(300);
     }
 }
 

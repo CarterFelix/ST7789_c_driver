@@ -50,7 +50,7 @@
 #define ST7789_SPI_PORT hspi5
 #define ST7789_TEST
 
-
+#define RGB565(r,g,b) (uint16_t)((((r)&0xF8)<<8)|(((g)&0xFC)<<3)|(((b)&0xF8)>>3))
 
 #ifdef ST7789_RST
 #define ST7789_RST_PORT  GPIOJ
@@ -93,7 +93,7 @@ void ST7789_Init(uint16_t color,uint8_t Rotation);
 void ST7789_Clear(uint16_t color);
 void ST7789_DrawPoint(uint16_t x, uint16_t y, uint16_t color);
 void ST7789_DrawRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color);
-void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data);
+void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *data);
 
 #ifdef ST7789_TEST
 void ST7789_DisplayTestSequence(void);
