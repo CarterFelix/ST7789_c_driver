@@ -84,11 +84,6 @@
 #endif
 
 
-#define ST7789_COLOR_MODE_16bit 0x55    //  RGB565 (16bit)
-#define ST7789_COLOR_MODE_18bit 0x66    //  RGB666 (18bit)
-
-
-
 void ST7789_Init(uint16_t color,uint8_t Rotation);
 void ST7789_Clear(uint16_t color);
 void ST7789_DrawPoint(uint16_t x, uint16_t y, uint16_t color);

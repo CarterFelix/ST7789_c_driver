@@ -293,6 +293,7 @@ void ST7789_DisplayTestSequence(void)
     ST7789_ShowBlockPattern();
     HAL_Delay(1000);
 	ST7789_DrawImage(10,10,100,100,gImage_logo);
+	HAL_Delay(1000);
 }
 
 
