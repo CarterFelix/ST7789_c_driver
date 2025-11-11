@@ -43,8 +43,8 @@
 
 #include "spi.h"
 
-#define ST7789_WIDTH 240
-#define ST7789_HEIGHT 320
+#define ST7789_WIDTH 320
+#define ST7789_HEIGHT 240
 
 #define ST7789_DC
 #define ST7789_SPI_PORT hspi5

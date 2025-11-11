@@ -94,10 +94,13 @@ int main(void)
   MX_GPIO_Init();
   MX_SPI5_Init();
   /* USER CODE BEGIN 2 */
-	ST7789_Init(0xf0f0,0);
+	ST7789_Init(0xf0f0,2);
 	ST7789_Clear(0xf0ff);
 	
 	ST7789_DisplayTestSequence();
+	
+	
+	
   /* USER CODE END 2 */
 
   /* Infinite loop */

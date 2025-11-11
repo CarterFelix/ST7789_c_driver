@@ -1,7 +1,9 @@
 #include "st7789.h"
 
+static uint16_t st7789_width,st7789_height;
 #define ABS(x) ((x) > 0 ? (x) : -(x))
 #define RGB565(r,g,b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | (((b) & 0xF8) >> 3))
+
 
 static void ST7789_Write_Cmd(uint8_t cmd)
 {
@@ -26,17 +28,17 @@ static void ST7789_Write_Datas(uint8_t *buff, size_t buff_size)
         buff_size -= chunk_size;
     }
 }
-void ST7789_Init(uint16_t color,uint8_t Rotation)
+inline void ST7789_Init(uint16_t color,uint8_t Rotation)
 {
     uint8_t R;
     HAL_Delay(10);
 
     ST7789_Write_Cmd(0x36);
 
-    if (Rotation == 0) {R=0x00;}
-    else if (Rotation == 1) {R=0x60;}
-    else if (Rotation == 2) {R=0xA0;}
-    else if (Rotation == 3) {R=0xC0;}
+    if (Rotation == 0) {R=0x00;st7789_width=ST7789_HEIGHT;st7789_height=ST7789_WIDTH;}
+    else if (Rotation == 1) {R=0x60;st7789_width=ST7789_WIDTH;st7789_height=ST7789_HEIGHT;}
+    else if (Rotation == 2) {R=0xA0;st7789_width=ST7789_WIDTH;st7789_height=ST7789_HEIGHT;}
+    else if (Rotation == 3) {R=0xC0;st7789_width=ST7789_HEIGHT;st7789_height=ST7789_WIDTH;}
     ST7789_Write_Data(R);
 
     ST7789_Write_Cmd(0x3A);
@@ -112,11 +114,11 @@ void ST7789_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 void ST7789_Clear(uint16_t color)
 {
     uint16_t i;
-    ST7789_SetAddressWindow(0, 0, ST7789_WIDTH - 1, ST7789_HEIGHT - 1);
+    ST7789_SetAddressWindow(0, 0, st7789_width - 1, st7789_height - 1);
 
     uint16_t j;
-    for (i = 0; i < ST7789_WIDTH; i++)
-        for (j = 0; j < ST7789_HEIGHT; j++) {
+    for (i = 0; i < st7789_width; i++)
+        for (j = 0; j < st7789_height; j++) {
             uint8_t data[] = {color >> 8, color & 0xFF};
             ST7789_Write_Datas(data, sizeof(data));
         }
@@ -124,7 +126,7 @@ void ST7789_Clear(uint16_t color)
 
 void ST7789_DrawPoint(uint16_t x, uint16_t y, uint16_t color)
 {
-    if ((x < 0) || (x >= ST7789_WIDTH) ||(y < 0) || (y >= ST7789_HEIGHT))	return;
+    if ((x < 0) || (x >= st7789_width) ||(y < 0) || (y >= st7789_height))	return;
 
     ST7789_SetAddressWindow(x, y, x, y);
     uint8_t data[] = {color >> 8, color & 0xFF};
@@ -146,11 +148,11 @@ void ST7789_DrawRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16
 
 void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t *data)
 {
-    if ((x >= ST7789_WIDTH) || (y >= ST7789_HEIGHT))
+    if ((x >= st7789_width) || (y >= st7789_height))
         return;
-    if ((x + w - 1) >= ST7789_WIDTH)
+    if ((x + w - 1) >= st7789_width)
         return;
-    if ((y + h - 1) >= ST7789_HEIGHT)
+    if ((y + h - 1) >= st7789_height)
         return;
     ST7789_SetAddressWindow(x, y, x + w - 1, y + h - 1);
     ST7789_Write_Datas((uint8_t *)data, sizeof(uint16_t) * w * h);
@@ -160,46 +162,6 @@ void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint
 #ifdef ST7789_TEST
 
 #include <stdint.h>
-/**
- * ============================================================================
- * ST7789 Display Driver - Visual Self-Test Suite
- * ============================================================================
- * 
- * This test section provides a comprehensive suite of visual tests to verify
- * the correct operation of the ST7789 display driver. Tests are compiled only
- * when ST7789_TEST is defined as a preprocessor macro.
- * 
- * Test Components:
- * - ST7789_FillScreenTest()     : Full-screen color cycling (8 colors)
- * - ST7789_ShowDotPattern()     : Sparse dot grid pattern
- * - ST7789_ShowBlockPattern()   : Color block grid pattern
- * - ST7789_DisplayTestSequence(): Complete test sequence
- * 
- * Usage:
- * 1. Define ST7789_TEST in your project's preprocessor definitions
- * 2. After display initialization, call ST7789_DisplayTestSequence()
- * 3. Observe the display and verify:
- *    - All colors display correctly
- *    - Patterns render without corruption or artifacts
- *    - Smooth transitions between test phases
- *    - No flickering or color bleeding
- * 
- * Expected Runtime: Approximately 3 seconds for complete sequence
- * 
- * ============================================================================
- */
-
-/**
- * ST7789_FillScreenTest - Full-screen color fill test.
- * 
- * This function cycles through a predefined set of 8 colors,
- * filling the entire display with each color for 300ms.
- * 
- * Purpose: Verify display response and color accuracy across the full panel.
- * 
- * Expected behavior: Screen should smoothly transition through Red, Green, Blue,
- * White, Black, Yellow, Cyan, and Magenta.
- */
 void ST7789_FillScreenTest(void)
 {
     /* Define an array of 8 test colors in RGB565 format */
@@ -223,40 +185,19 @@ void ST7789_FillScreenTest(void)
     }
 }
 
-/**
- * ST7789_ShowDotPattern - Dot matrix pattern display test.
- * 
- * Draws a sparse grid of white dots across the entire display,
- * spaced 8 pixels apart horizontally and vertically.
- * 
- * Purpose: Test DrawPoint function and verify pixel precision across the panel.
- * 
- * Expected behavior: Regular grid of white dots on black background.
- */
 void ST7789_ShowDotPattern(void)
 {
     /* Clear screen to black background */
     ST7789_Clear(RGB565(0,0,0));
     /* Draw white dots in an 8-pixel spaced grid pattern */
-    for (uint16_t y=0; y<ST7789_HEIGHT; y+=8) {
-        for (uint16_t x=0; x<ST7789_WIDTH; x+=8) {
+    for (uint16_t y=0; y<st7789_height; y+=8) {
+        for (uint16_t x=0; x<st7789_width; x+=8) {
             /* Draw a single white pixel at (x, y) */
             ST7789_DrawPoint(x, y, RGB565(255,255,255));
         }
     }
 }
 
-/**
- * ST7789_ShowBlockPattern - Color block matrix pattern display test.
- * 
- * Fills the display with a grid of colored rectangular blocks (40x40 pixels).
- * Each block color cycles through the predefined palette based on position.
- * 
- * Purpose: Test DrawRectangle function and verify color block rendering quality.
- * 
- * Expected behavior: Grid of colored 40x40 blocks filling the entire display,
- * with colors cycling through the palette in a checkerboard-like pattern.
- */
 void ST7789_ShowBlockPattern(void)
 {
     /* Define block size (40x40 pixels per block, adjustable if needed) */
@@ -271,8 +212,8 @@ void ST7789_ShowBlockPattern(void)
     uint8_t n = sizeof(colors)/sizeof(colors[0]);
 
     /* Draw blocks row by row, cycling through palette colors */
-    for (uint16_t y=0; y<ST7789_HEIGHT; y+=block_size) {
-        for (uint16_t x=0; x<ST7789_WIDTH; x+=block_size) {
+    for (uint16_t y=0; y<st7789_height; y+=block_size) {
+        for (uint16_t x=0; x<st7789_width; x+=block_size) {
             /* Select color based on block position using modulo operation */
             uint16_t color = colors[(x/block_size + y/block_size) % n];
             /* Draw a filled rectangular block at (x, y) with specified color */
@@ -281,25 +222,8 @@ void ST7789_ShowBlockPattern(void)
     }
 }
 
-/**
- * ST7789_DisplayTestSequence - Complete visual self-test sequence.
- * 
- * Runs a comprehensive series of display tests in sequence:
- * 1. Full-screen color cycling test (8 colors, 300ms each)
- * 2. Dot matrix pattern test
- * 3. Color block grid pattern test
- * 
- * Each test segment includes a 1-second pause before transitioning to the next.
- * 
- * Purpose: Comprehensive visual validation of all major display functions.
- * This sequence is ideal for integration testing during driver initialization.
- * 
- * Expected behavior: Smooth transitions through all three test patterns,
- * with clear visual confirmation of display functionality.
- * 
- * Note: This is a visual self-test. Manual observation is required to verify
- * correct display of colors, patterns, and rendering quality.
- */
+
+#include "image.h"
 void ST7789_DisplayTestSequence(void)
 {
     /* Step 1: Full-screen color fill cycle test - verify color accuracy */
@@ -313,7 +237,9 @@ void ST7789_DisplayTestSequence(void)
     /* Step 3: Color block grid pattern test - verify DrawRectangle rendering */
     ST7789_ShowBlockPattern();
     HAL_Delay(1000);
+	ST7789_DrawImage(10,10,100,100,gImage_logo);
 }
+
 
 
 #endif

@@ -31,5 +31,5 @@ Examples/
 !*.c
 !*.ioc
 !*.axf
-!*.bin
-!*.hex
+*.bin
+*.hex
